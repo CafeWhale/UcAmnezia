@@ -258,8 +258,9 @@ async function registerOne() {
       const j = await r.json();
       const peer = j?.config?.peers?.[0]?.public_key;
       const v4 = j?.config?.interface?.addresses?.v4;
+      const v6 = j?.config?.interface?.addresses?.v6;
       if (!peer || !v4) { lastErr = `${v.path}: unexpected response`; continue; }
-      return { acct: { pk: priv.toString('base64'), pub: pub.toString('base64'), peer, v4, ts: Date.now() } };
+      return { acct: { pk: priv.toString('base64'), pub: pub.toString('base64'), peer, v4, v6, ts: Date.now() } };
     } catch (e) { lastErr = `${v.path}: ${e.message}`; }
   }
   return { error: lastErr };
@@ -268,12 +269,15 @@ async function registerOne() {
 async function cmdRegister() {
   const pool = readAccounts();
   console.log(`pool before: ${pool.length}, registering up to ${COUNT}`);
-  let ok = 0, fail = 0;
+  let ok = 0, fail = 0, withV6 = 0;
   for (let i = 0; i < COUNT; i++) {
     const r = await registerOne();
     if (r.rateLimited) { console.log('rate limited (429) — stopping early'); break; }
-    if (r.acct) { pool.push(r.acct); ok++; console.log(`#${i + 1} registered`); }
-    else {
+    if (r.acct) {
+      pool.push(r.acct); ok++;
+      if (r.acct.v6) withV6++;
+      console.log(`#${i + 1} registered${r.acct.v6 ? ' (with IPv6)' : ' (no IPv6 in response)'}`);
+    } else {
       fail++; console.log(`#${i + 1} failed: ${r.error}`);
       if (fail >= 5 && ok === 0) { console.log('5 failures in a row, stopping'); break; }
     }
@@ -281,7 +285,7 @@ async function cmdRegister() {
   }
   const trimmed = pool.slice(-MAX_POOL);
   writeAccounts(trimmed);
-  console.log(`registered ${ok}, failed ${fail}, pool now ${trimmed.length}`);
+  console.log(`registered ${ok} (with IPv6: ${withV6}), failed ${fail}, pool now ${trimmed.length}`);
   if (trimmed.length === 0) process.exit(1);
 }
 
